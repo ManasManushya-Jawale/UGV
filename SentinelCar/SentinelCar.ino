@@ -4,10 +4,15 @@
 #include <Adafruit_Sensor.h>
 #include <ESP32Servo.h>
 #include <Wire.h>
+#include <NimBLEDevice.h>
 
 BluetoothSerial serialBLE;
 Servo myservo;
 int distance = 0;
+
+#define SERVICE_UUID        "67676767-6767-6767-6767-676767676767"
+#define SENSOR_CHARACTERISTIC_UUID "67676767-6767-6767-6767-676767676768"
+#define CAR_CHARACTERISTIC_UUID "67676767-6767-6767-6767-676767676769"
 
 #define RF 12
 #define RB 13
@@ -15,7 +20,7 @@ int distance = 0;
 #define LF 18
 #define LB 19
 
-#define REMOTE_PIN 35
+// #define REMOTE_PIN 35
 
 #define LDRPin 34
 
@@ -32,9 +37,9 @@ int distance = 0;
 
 #define SEALEVELPRESSURE_HPA (1013.25)
 
-#define MPU_ADDRESS 0x68 // Use 0x69 if the AD0 pin is wired to 3.3V
+#define MPU_ADDRESS 0x68  // Use 0x69 if the AD0 pin is wired to 3.3V
 #define SEND_INTERVAL_MS 50
-#define COMMAND_TIMEOUT_MS 500 // stop if the dashboard goes quiet
+#define COMMAND_TIMEOUT_MS 500  // stop if the dashboard goes quiet
 
 Adafruit_BME280 bme;
 Adafruit_MPU6050 mpu;
@@ -44,10 +49,10 @@ float humidity = 10;
 float pressure = 0;
 
 // MPU-6050 readings
-float accelX = 0, accelY = 0, accelZ = 0; // m/s^2
-float gyroX = 0, gyroY = 0, gyroZ = 0;    // rad/s
-bool mpuFound = false;                    // sensor initialised successfully
-bool mpuOK = false;                       // latest reading is valid
+float accelX = 0, accelY = 0, accelZ = 0;  // m/s^2
+float gyroX = 0, gyroY = 0, gyroZ = 0;     // rad/s
+bool mpuFound = false;                     // sensor initialised successfully
+bool mpuOK = false;                        // latest reading is valid
 
 uint8_t previousAngle = 16;
 uint8_t scanAngle = 15;
@@ -58,6 +63,73 @@ bool LED = false;
 
 unsigned long lastSendTime = 0;
 unsigned long lastCommandTime = 0;
+
+NimBLECharacteristic *sensorCharacteristic; // Doesnt require its own callback class
+NimBLECharacteristic *carCharacteristic;
+
+void toggleMotor(uint8_t forward, uint8_t backward, bool v) {
+  if (v) {
+    digitalWrite(forward, HIGH);
+    digitalWrite(backward, LOW);
+  } else {
+    digitalWrite(forward, LOW);
+    digitalWrite(backward, HIGH);
+  }
+}
+
+void moveCar(bool l, bool r) {
+  toggleMotor(LF, LB, l);
+  toggleMotor(RF, RB, r);
+}
+
+void stopCar() {
+  digitalWrite(LF, LOW);
+  digitalWrite(LB, LOW);
+  digitalWrite(RF, LOW);
+  digitalWrite(RB, LOW);
+}
+
+class CarCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic* pCharacteristic,
+               NimBLEConnInfo& connInfo) override {
+
+    std::string command = pCharacteristic->getValue();
+
+    // Serial.println(value.c_str());
+
+    switch (command[0]) {
+      case 'F':
+        moveCar(1, 1);
+        break;
+      case 'B':
+        moveCar(0, 0);
+        break;
+      case 'L':
+        moveCar(0, 1);
+        break;
+      case 'R':
+        moveCar(1, 0);
+        break;
+      case 'H':
+        digitalWrite(buzzerPin, HIGH);
+        break;
+      case 'h':
+        digitalWrite(buzzerPin, LOW);
+        break;
+      case 'O':
+        digitalWrite(LEDPin, HIGH);
+        break;
+      case 'o':
+        digitalWrite(LEDPin, LOW);
+        break;
+      case 'S':
+        stopCar();
+        break;
+      default:
+        break;  // ignore anything else
+    }
+  }
+};
 
 int calculateDistance() {
   digitalWrite(trigPin, LOW);
@@ -78,7 +150,7 @@ void setupMPU() {
 
   if (!mpuFound) {
     Serial.println("MPU6050 not found!");
-    return; // The rest of the car keeps working
+    return;  // The rest of the car keeps working
   }
 
   mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
@@ -121,9 +193,9 @@ String jsonNumber(float value) {
 }
 
 void sendInfo() {
-  if (!serialBLE.hasClient()) {
-    return;
-  }
+  // if (!serialBLE.hasClient()) {
+  //   return;
+  // }
 
   String json = "{";
   json += "\"t\":" + String(millis()) + ",";
@@ -141,7 +213,8 @@ void sendInfo() {
   json += "\"gz\":" + (mpuOK ? jsonNumber(gyroZ) : String("null"));
   json += "}";
 
-  serialBLE.println(json);
+  sensorCharacteristic->setValue(json);
+  sensorCharacteristic->notify();
 }
 
 void controlMicellenaous() {
@@ -149,78 +222,40 @@ void controlMicellenaous() {
   digitalWrite(LEDPin, LED ? HIGH : LOW);
 }
 
-void toggleMotor(uint8_t forward, uint8_t backward, bool v) {
-  if (v) {
-    digitalWrite(forward, HIGH);
-    digitalWrite(backward, LOW);
-  } else {
-    digitalWrite(forward, LOW);
-    digitalWrite(backward, HIGH);
-  }
-}
+void setupBLE() {
 
-void moveCar(bool l, bool r) {
-  toggleMotor(LF, LB, l);
-  toggleMotor(RF, RB, r);
-}
+  NimBLEDevice::init("ESP32-Car");
 
-void stopCar() {
-  digitalWrite(LF, LOW);
-  digitalWrite(LB, LOW);
-  digitalWrite(RF, LOW);
-  digitalWrite(RB, LOW);
-}
+  NimBLEServer* server = NimBLEDevice::createServer();
 
-// Commands from the dashboard: F, B, L, R, S (stop)
-void readCommands() {
-  while (serialBLE.available()) {
-    char command = serialBLE.read();
+  NimBLEService* service =
+    server->createService(SERVICE_UUID);
 
-    switch (command) {
-    case 'F':
-      moveCar(1, 1);
-      break;
-    case 'B':
-      moveCar(0, 0);
-      break;
-    case 'L':
-      moveCar(0, 1);
-      break;
-    case 'R':
-      moveCar(1, 0);
-      break;
-    case 'H':
-      digitalWrite(BUZZER_PIN, HIGH);
-      break;
-    case 'h':
-      digitalWrite(BUZZER_PIN, LOW);
-      break;
-    case 'O':
-      digitalWrite(LED_PIN, HIGH);
-      break;
-    case 'o':
-      digitalWrite(LED_PIN, LOW);
-      break;
-    case 'S':
-      stopCar();
-      break;
-    default:
-      continue; // ignore anything else
-    }
+  carCharacteristic =
+    service->createCharacteristic(
+      CAR_CHARACTERISTIC_UUID,
+      NIMBLE_PROPERTY::WRITE);
 
-    lastCommandTime = millis();
-  }
+  carCharacteristic->setCallbacks(new CarCallbacks());
 
-  // Safety stop if the connection drops or commands stop arriving
-  if (!serialBLE.hasClient() ||
-      millis() - lastCommandTime > COMMAND_TIMEOUT_MS) {
-    stopCar();
-  }
+  sensorCharacteristic =
+    service->createCharacteristic(
+      SENSOR_CHARACTERISTIC_UUID,
+      NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
+
+  service->start();
+
+  NimBLEAdvertising* advertising =
+    NimBLEDevice::getAdvertising();
+
+  advertising->addServiceUUID(SERVICE_UUID);
+  advertising->start();
 }
 
 void setup() {
   Serial.begin(115200);
-  serialBLE.begin("Sentinal Car");
+  // serialBLE.begin("Sentinal Car");
+  setupBLE();
 
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
@@ -237,7 +272,7 @@ void setup() {
   myservo.setPeriodHertz(50);
   myservo.attach(servoPin);
 
-  Wire.begin(SDAPin, SCLPin); // SDA, SCL
+  Wire.begin(SDAPin, SCLPin);  // SDA, SCL
 
   setupMPU();
 
@@ -245,39 +280,14 @@ void setup() {
   if (!bme.begin(0x76, &Wire)) {
     if (!bme.begin(0x77, &Wire)) {
       Serial.println("BME280 not found!");
-      while (1)
-        delay(10);
+      // while (1)
+      //   delay(10);
     }
   }
 }
 
 void loop() {
-  // if (IrReceiver.decode()) {
-  //   IrReceiver.printIRResultShort(&Serial);
-  //   switch (IrReceiver.decodedIRData.command) {
-  //     case REMOTE_F:
-  //       moveCar(1, 1, 1, 1);
-  //       break;
-  //     case REMOTE_B:
-  //       moveCar(0, 0, 0, 0);
-  //       break;
-  //     case REMOTE_L:
-  //       moveCar(0, 1, 0, 1);
-  //       break;
-  //     case REMOTE_R:
-  //       moveCar(1, 0, 1, 0);
-  //       break;
-  //     case REMOTE_HORN:
-  //       buzz = !buzz;
-  //       break;
-  //     case REMOTE_LED:
-  //       LED = !LED;
-  //       break;
-  //   }
-  //   IrReceiver.resume();
-  // }
-
-  readCommands();
+  // readCommands();
 
   myservo.write(scanAngle);
   delay(15);

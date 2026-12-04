@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UGV Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="dashboard">
+    <header>
+      <div id="status" role="status">Not connected</div>
+      <h1>UGV Dashboard</h1>
+      <div class="actions">
+        <button id="connectBtn">Connect Bluetooth</button>
+        <button id="demoBtn" title="Show simulated data without the car">Demo</button>
+      </div>
+    </header>
+
+    <section class="group sensors">
+      <div class="card sensor">
+        <h2>Temperature</h2>
+        <div class="value"><span id="temperature">—</span><small>°C</small></div>
+        <div class="range" id="temperatureRange">min — · max —</div>
+      </div>
+      <div class="card sensor">
+        <h2>Humidity</h2>
+        <div class="value"><span id="humidity">—</span><small>%</small></div>
+        <div class="range" id="humidityRange">min — · max —</div>
+      </div>
+      <div class="card sensor">
+        <h2>Pressure</h2>
+        <div class="value"><span id="pressure">—</span><small>hPa</small></div>
+        <div class="range" id="pressureRange">min — · max —</div>
+      </div>
+    </section>
+
+    <section class="group main">
+      <div class="card panel" id="gyroPanel">
+        <div class="panel-head">
+          <h2>Gyro view</h2>
+          <div class="tools">
+            <button data-view="iso" class="on">3D</button>
+            <button data-view="back">Back</button>
+            <button data-view="side">Side</button>
+            <button data-view="top">Top</button>
+            <select id="mount" title="Direction the sensor's X arrow points on the car">
+              <option value="0">Sensor X: front</option>
+              <option value="90">Sensor X: left</option>
+              <option value="180">Sensor X: back</option>
+              <option value="270">Sensor X: right</option>
+            </select>
+            <button id="zeroBtn" title="Keep the car level and still, then press">Calibrate</button>
+          </div>
+        </div>
+        <div class="gyro-body">
+          <div class="angles">
+            <div class="angle" style="border-color:var(--x)"><span>Roll (X axis)</span><b id="roll">—</b><span
+                id="rollText">&nbsp;</span></div>
+            <div class="angle" style="border-color:var(--y)"><span>Pitch (Y axis)</span><b id="pitch">—</b><span
+                id="pitchText">&nbsp;</span></div>
+            <div class="angle" style="border-color:var(--z)"><span>Yaw (Z axis)</span><b id="yaw">—</b><span
+                id="yawText">&nbsp;</span></div>
+          </div>
+          <div id="scene">
+            <div id="sceneMsg">Loading 3D view…</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card panel" id="radarPanel">
+        <div class="panel-head">
+          <h2>Ultrasonic radar</h2>
+          <div class="tools">
+            <span class="note" id="radarReadout">angle — · distance —</span>
+            <select id="radarRange" title="Radar range">
+              <option value="50">50 cm</option>
+              <option value="100">100 cm</option>
+              <option value="200" selected>200 cm</option>
+              <option value="400">400 cm</option>
+            </select>
+            <button id="flipBtn" title="Use if left and right appear swapped">Mirror</button>
+          </div>
+        </div>
+        <div class="canvas-wrap"><canvas id="radar"></canvas></div>
+      </div>
+
+      <div class="card panel" id="accelPanel">
+        <div class="panel-head">
+          <h2>Acceleration meter</h2><span class="note">m/s²</span>
+        </div>
+        <div class="accel-body">
+          <div class="gmeter"><canvas id="gmeter"></canvas></div>
+          <div class="bars">
+            <div>
+              <div class="bar-label"><span style="color:var(--x)">X</span><span id="axText">—</span></div>
+              <div class="bar"><i id="axBar" style="background:var(--x)"></i></div>
+            </div>
+            <div>
+              <div class="bar-label"><span style="color:var(--y)">Y</span><span id="ayText">—</span></div>
+              <div class="bar"><i id="ayBar" style="background:var(--y)"></i></div>
+            </div>
+            <div>
+              <div class="bar-label"><span style="color:var(--z)">Z</span><span id="azText">—</span></div>
+              <div class="bar"><i id="azBar" style="background:var(--z)"></i></div>
+            </div>
+            <div class="note">Bars: raw sensor<br>Dot: motion, gravity removed</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card panel" id="padPanel">
+        <h2>Controller - WASD · Q · E</h2>
+        <div class="pad-row">
+          <button type="button" id="Buzzer" class="aux" aria-pressed="false" aria-label="Horn (hold Q)"
+            title="Hold Q to sound the horn">
+            <span class="cap"><img src="horn-svgrepo-com.svg" alt="" draggable="false"></span>
+            <span class="label">Horn</span>
+            <kbd>Q</kbd>
+          </button>
+          <div class="dpad-wrap">
+            <div class="dpad">
+              <svg viewBox="0 0 240 240" aria-label="Direction pad">
+                <defs>
+                  <linearGradient id="plastic" x1="0" y1="0" x2="0" y2="240" gradientUnits="userSpaceOnUse">
+                    <stop offset="0" stop-color="#5a5a5e" />
+                    <stop offset="1" stop-color="#29292c" />
+                  </linearGradient>
+                  <radialGradient id="well">
+                    <stop offset="0" stop-color="#0b0b0b" />
+                    <stop offset=".85" stop-color="#202022" />
+                    <stop offset="1" stop-color="#303033" />
+                  </radialGradient>
+                </defs>
+                <circle cx="120" cy="120" r="118" fill="url(#well)" stroke="#444" stroke-width="2" />
+                <!-- Each key is drawn as "up", then rotated into place -->
+                <g class="key" data-cmd="F" tabindex="0" role="button" aria-label="Forward (W)">
+                  <g class="face">
+                    <path class="cap"
+                      d="M90 20 Q90 12 98 12 L142 12 Q150 12 150 20 L150 74 Q150 78 147 81 L125 105 Q120 110 115 105 L93 81 Q90 78 90 74 Z" />
+                    <path class="shine" d="M94 72 L94 22 Q94 16 100 16 L140 16 Q146 16 146 22" />
+                    <path class="arrow" d="M120 24 L134 46 L106 46 Z" />
+                    <text x="120" y="70">W</text>
+                  </g>
+                </g>
+                <g class="key" data-cmd="L" tabindex="0" role="button" aria-label="Left (A)">
+                  <g class="face">
+                    <path class="cap" transform="rotate(-90 120 120)"
+                      d="M90 20 Q90 12 98 12 L142 12 Q150 12 150 20 L150 74 Q150 78 147 81 L125 105 Q120 110 115 105 L93 81 Q90 78 90 74 Z" />
+                    <path class="arrow" d="M24 120 L46 106 L46 134 Z" />
+                    <text x="70" y="120">A</text>
+                  </g>
+                </g>
+                <g class="key" data-cmd="B" tabindex="0" role="button" aria-label="Backward (S)">
+                  <g class="face">
+                    <path class="cap" transform="rotate(180 120 120)"
+                      d="M90 20 Q90 12 98 12 L142 12 Q150 12 150 20 L150 74 Q150 78 147 81 L125 105 Q120 110 115 105 L93 81 Q90 78 90 74 Z" />
+                    <path class="arrow" d="M120 216 L106 194 L134 194 Z" />
+                    <text x="120" y="170">S</text>
+                  </g>
+                </g>
+                <g class="key" data-cmd="R" tabindex="0" role="button" aria-label="Right (D)">
+                  <g class="face">
+                    <path class="cap" transform="rotate(90 120 120)"
+                      d="M90 20 Q90 12 98 12 L142 12 Q150 12 150 20 L150 74 Q150 78 147 81 L125 105 Q120 110 115 105 L93 81 Q90 78 90 74 Z" />
+                    <path class="arrow" d="M216 120 L194 134 L194 106 Z" />
+                    <text x="170" y="120">D</text>
+                  </g>
+                </g>
+              </svg>
+            </div>
+          </div>
+          <button type="button" id="LED" class="aux" aria-pressed="false" aria-label="Car lights (E)"
+            title="Press E to switch the lights on or off">
+            <span class="cap"><img src="car-lights-svgrepo-com.svg" alt="" draggable="false"></span>
+            <span class="label">Lights</span>
+            <kbd>E</kbd>
+          </button>
+        </div>
+        <div id="driveState">Stopped</div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+
+</html>
