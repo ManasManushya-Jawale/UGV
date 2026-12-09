@@ -61,14 +61,17 @@ function handleSensorNotification(event) {
 }
 
 export async function connectBLE({ onData, onDisconnect } = {}) {
+  console.log({
+    browser: navigator.userAgent,
+    secure: window.isSecureContext,
+    bluetoothExists: "bluetooth" in navigator,
+    bluetooth: navigator.bluetooth
+  });
   onDataCallback = onData || null;
   onDisconnectCallback = onDisconnect || null;
 
   const selectedDevice = await navigator.bluetooth.requestDevice({
-    filters: [
-      { namePrefix: "ESP32" },
-      { services: [SERVICE_UUID] }
-    ],
+    acceptAllDevices: true,
     optionalServices: [SERVICE_UUID]
   });
 
