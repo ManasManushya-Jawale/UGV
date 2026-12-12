@@ -10,7 +10,7 @@ BluetoothSerial serialBLE;
 Servo myservo;
 int distance = 0;
 
-#define SERVICE_UUID        "67676767-6767-6767-6767-676767676767"
+#define SERVICE_UUID "67676767-6767-6767-6767-676767676767"
 #define SENSOR_CHARACTERISTIC_UUID "67676767-6767-6767-6767-676767676768"
 #define CAR_CHARACTERISTIC_UUID "67676767-6767-6767-6767-676767676769"
 
@@ -64,8 +64,8 @@ bool LED = false;
 unsigned long lastSendTime = 0;
 unsigned long lastCommandTime = 0;
 
-NimBLECharacteristic *sensorCharacteristic; // Doesnt require its own callback class
-NimBLECharacteristic *carCharacteristic;
+NimBLECharacteristic* sensorCharacteristic;  // Doesnt require its own callback class
+NimBLECharacteristic* carCharacteristic;
 
 void toggleMotor(uint8_t forward, uint8_t backward, bool v) {
   if (v) {
@@ -100,27 +100,31 @@ class CarCallbacks : public NimBLECharacteristicCallbacks {
     switch (command[0]) {
       case 'F':
         moveCar(1, 1);
+        Serial.println("Making some movement");
         break;
       case 'B':
         moveCar(0, 0);
+        Serial.println("Making some movement");
         break;
       case 'L':
         moveCar(0, 1);
+        Serial.println("Making some movement");
         break;
       case 'R':
         moveCar(1, 0);
+        Serial.println("Making some movement");
         break;
       case 'H':
-        digitalWrite(buzzerPin, HIGH);
+        buzz = HIGH;
         break;
       case 'h':
-        digitalWrite(buzzerPin, LOW);
+        buzz = LOW;
         break;
       case 'O':
-        digitalWrite(LEDPin, HIGH);
+        LED = HIGH;
         break;
       case 'o':
-        digitalWrite(LEDPin, LOW);
+        LED = LOW;
         break;
       case 'S':
         stopCar();
@@ -215,6 +219,8 @@ void sendInfo() {
 
   sensorCharacteristic->setValue(json);
   sensorCharacteristic->notify();
+
+  // Serial.println(json);
 }
 
 void controlMicellenaous() {
@@ -293,6 +299,8 @@ void loop() {
   delay(15);
   distance = calculateDistance();
 
+  digitalWrite(RF, HIGH);
+
   temp = bme.readTemperature();
   humidity = bme.readHumidity();
   pressure = bme.readPressure();
@@ -310,6 +318,7 @@ void loop() {
   if (scanAngle >= 165 || scanAngle <= 15) {
     direction = !direction;
   }
+  // moveCar(0, 1);
 
   controlMicellenaous();
 }
